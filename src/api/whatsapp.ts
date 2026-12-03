@@ -117,6 +117,93 @@ export async function syncTemplates(): Promise<WhatsAppTemplate[]> {
   return json.data || [];
 }
 
+export async function retryFailedMessage(messageId: string): Promise<{
+  id: string;
+  status: 'sent';
+  new_message_id: string;
+  wamid?: string;
+}> {
+  const res = await fetch(`${BASE_URL}/messages/${encodeURIComponent(messageId)}/retry`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to retry message');
+  }
+  const json = await res.json();
+  return json.data;
+}
+
+export async function retryFailedMessages(messageIds: string[]): Promise<{
+  total: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  details: Array<{ id: string; status: 'sent' | 'failed' | 'skipped'; error?: string }>;
+}> {
+  const res = await fetch(`${BASE_URL}/messages/retry-failed`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ message_ids: messageIds }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to retry messages');
+  }
+  return res.json();
+}
+
+// Meta error 131049 ("not delivered to maintain healthy ecosystem engagement")
+export async function countEcosystemEngagementFailures(range?: {
+  fromDate?: string;
+  toDate?: string;
+}): Promise<number> {
+  const query = new URLSearchParams();
+  if (range?.fromDate) query.append('from_date', range.fromDate);
+  if (range?.toDate) query.append('to_date', range.toDate);
+  const res = await fetch(
+    `${BASE_URL}/messages/retry-failed/ecosystem-engagement/count?${query.toString()}`,
+    { credentials: 'include' },
+  );
+  if (!res.ok) return 0;
+  const json = await res.json();
+  return json.count || 0;
+}
+
+export async function retryEcosystemEngagementBatch(params: {
+  afterId?: string | null;
+  limit?: number;
+  fromDate?: string;
+  toDate?: string;
+  maxId?: string | null;
+}): Promise<{
+  processed: number;
+  sent: number;
+  failed: number;
+  skipped: number;
+  last_id: string | null;
+  max_id: string | null;
+  remaining: number;
+}> {
+  const query = new URLSearchParams();
+  query.append('limit', String(params.limit ?? 50));
+  if (params.afterId) query.append('after_id', params.afterId);
+  if (params.fromDate) query.append('from_date', params.fromDate);
+  if (params.toDate) query.append('to_date', params.toDate);
+  if (params.maxId) query.append('max_id', params.maxId);
+  const res = await fetch(
+    `${BASE_URL}/messages/retry-failed/ecosystem-engagement?${query.toString()}`,
+    { method: 'POST', credentials: 'include' },
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to retry messages');
+  }
+  return res.json();
+}
+
 export async function sendBroadcastCampaign(payload: {
   campaign_name: string;
   campaign_id?: string;

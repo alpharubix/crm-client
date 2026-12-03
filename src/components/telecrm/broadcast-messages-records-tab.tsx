@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import {
   Megaphone,
   ArrowUpRight,
@@ -62,6 +62,22 @@ import { ImagePreviewModal } from '@/components/whatsapp/image-preview-modal';
 import { WhatsAppAudioPlayer } from '@/components/whatsapp/whatsapp-audio-player';
 import { ENV } from '@/conf';
 import { formatToIST } from '@/lib/date-utils';
+import {
+  retryFailedMessage,
+  countEcosystemEngagementFailures,
+  retryEcosystemEngagementBatch,
+} from '@/api/whatsapp';
+
+// A failed outbound template/text that has not been resent yet.
+// (A failed resend can be retried again later; the original it came from cannot.)
+function isRetryable(item: BroadcastRecordItem): boolean {
+  return (
+    String(item.status || '').toLowerCase() === 'failed' &&
+    item.direction === 'outbound' &&
+    (item.msg_type === 'template' || item.msg_type === 'text') &&
+    !item.retried_message_id
+  );
+}
 
 export type PeriodPresetId =
   | 'ALL'
@@ -106,6 +122,9 @@ export interface BroadcastRecordItem {
     error?: any;
   }>;
   error?: any;
+  retried_message_id?: string | null;
+  retried_at?: string | null;
+  retry_of?: string | null;
   media_id?: string | null;
   mime_type?: string | null;
   created_at?: string;
@@ -270,6 +289,128 @@ export default function BroadcastMessagesRecordsTab() {
   // Image preview state
   const [previewImage, setPreviewImage] = useState<{ url: string; caption?: string } | null>(null);
 
+  // Date range as sent to the server (IST). Shared by the list and the retry.
+  const fromDateParam = fromDate
+    ? fromTime
+      ? `${fromDate} ${fromTime}${fromTime.length === 5 ? ':00' : ''}`
+      : `${fromDate} 00:00:00`
+    : '';
+  const toDateParam = toDate
+    ? toTime
+      ? `${toDate} ${toTime}${toTime.length === 5 ? ':59' : ''}`
+      : `${toDate} 23:59:59`
+    : '';
+  const isEcosystemFilter = statusFilter === 'failed_ecosystem';
+
+  // Retry state
+  const queryClient = useQueryClient();
+  const [retryingIds, setRetryingIds] = useState<Set<string>>(new Set());
+  const [isBulkRetrying, setIsBulkRetrying] = useState(false);
+
+  const setRetrying = (ids: string[], on: boolean) =>
+    setRetryingIds((prev) => {
+      const next = new Set(prev);
+      ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+      return next;
+    });
+
+  const refreshRecords = () => {
+    queryClient.invalidateQueries({ queryKey: ['broadcast-messages-records'] });
+    queryClient.invalidateQueries({ queryKey: ['ecosystem-engagement-failed-count'] });
+  };
+
+  const handleRetryOne = async (item: BroadcastRecordItem) => {
+    if (retryingIds.has(item.id)) return;
+    setRetrying([item.id], true);
+    try {
+      await retryFailedMessage(item.id);
+      toast.success(
+        `Resent ${item.template_name ? `"${item.template_name}"` : 'message'} to ${formatPhone(item.customer_wa_id)}`,
+      );
+      setActiveDetailItem((cur) => (cur?.id === item.id ? null : cur));
+      refreshRecords();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Retry failed');
+    } finally {
+      setRetrying([item.id], false);
+    }
+  };
+
+  // Messages that failed with Meta 131049 ("healthy ecosystem engagement") in the
+  // selected date range, all pages. Only loaded while that status filter is chosen.
+  const { data: ecosystemFailedCount = 0, refetch: refetchEcosystemCount } = useQuery({
+    queryKey: ['ecosystem-engagement-failed-count', fromDateParam, toDateParam],
+    queryFn: () =>
+      countEcosystemEngagementFailures({ fromDate: fromDateParam, toDate: toDateParam }),
+    enabled: isEcosystemFilter,
+    staleTime: 30 * 1000,
+  });
+
+  const handleRetryEcosystemFailures = async () => {
+    if (isBulkRetrying || ecosystemFailedCount === 0) return;
+    // Freeze the range at click time so later filter changes can't alter this run
+    const runFrom = fromDateParam;
+    const runTo = toDateParam;
+    const rangeLabel =
+      runFrom || runTo
+        ? `from ${runFrom ? runFrom.slice(0, 16) : 'the beginning'} to ${runTo ? runTo.slice(0, 16) : 'now'} (IST)`
+        : 'for ALL dates (no date range selected)';
+    if (
+      !window.confirm(
+        `Resend ${ecosystemFailedCount} message(s) that failed with "not delivered to maintain healthy ecosystem engagement" ${rangeLabel}?\n\nOther failed messages will not be resent.`,
+      )
+    )
+      return;
+
+    setIsBulkRetrying(true);
+    const toastId = toast.loading(`Resending 0 / ${ecosystemFailedCount}…`);
+    let sent = 0;
+    let failed = 0;
+    let skipped = 0;
+    let afterId: string | null = null;
+    // Set by the first batch: fixes the run to the messages that existed at click
+    // time, so resends that fail again are not picked up in this same run
+    let maxId: string | null = null;
+    let runTotal: number | null = null;
+    try {
+      // Server processes one batch per call; keep going until nothing is left
+      for (;;) {
+        const res = await retryEcosystemEngagementBatch({
+          afterId,
+          limit: 50,
+          fromDate: runFrom,
+          toDate: runTo,
+          maxId,
+        });
+        maxId = res.max_id;
+        if (runTotal === null) runTotal = res.processed + res.remaining;
+        sent += res.sent;
+        failed += res.failed;
+        skipped += res.skipped;
+        afterId = res.last_id;
+        toast.loading(`Resending ${sent + failed + skipped} / ${runTotal}…`, {
+          id: toastId,
+        });
+        if (res.processed === 0 || res.remaining === 0) break;
+      }
+      const parts = [`${sent} resent`];
+      if (failed) parts.push(`${failed} failed to send`);
+      if (skipped) parts.push(`${skipped} skipped`);
+      (failed ? toast.warning : toast.success)(`Retry finished: ${parts.join(', ')}`, {
+        id: toastId,
+      });
+    } catch (e) {
+      toast.error(
+        `Retry stopped after ${sent} resent: ${e instanceof Error ? e.message : 'error'}`,
+        { id: toastId },
+      );
+    } finally {
+      setIsBulkRetrying(false);
+      refreshRecords();
+      refetchEcosystemCount();
+    }
+  };
+
   // Fetch available broadcast template names
   const { data: templatesData } = useQuery<{ status: string; data: string[] }>({
     queryKey: ['broadcast-templates-list'],
@@ -329,7 +470,9 @@ export default function BroadcastMessagesRecordsTab() {
         if (msgTypeFilter && msgTypeFilter !== 'all') {
           params.append('msg_type', msgTypeFilter);
         }
-        if (statusFilter && statusFilter !== 'all') {
+        if (statusFilter === 'failed_ecosystem') {
+          params.append('failure_reason', 'ecosystem_engagement');
+        } else if (statusFilter && statusFilter !== 'all') {
           params.append('status', statusFilter);
         }
         if (templateFilter && templateFilter !== 'all') {
@@ -344,18 +487,8 @@ export default function BroadcastMessagesRecordsTab() {
         ) {
           params.append('response_scope', responseScope);
         }
-        if (fromDate) {
-          const fromParam = fromTime
-            ? `${fromDate} ${fromTime}${fromTime.length === 5 ? ':00' : ''}`
-            : `${fromDate} 00:00:00`;
-          params.append('from_date', fromParam);
-        }
-        if (toDate) {
-          const toParam = toTime
-            ? `${toDate} ${toTime}${toTime.length === 5 ? ':59' : ''}`
-            : `${toDate} 23:59:59`;
-          params.append('to_date', toParam);
-        }
+        if (fromDateParam) params.append('from_date', fromDateParam);
+        if (toDateParam) params.append('to_date', toDateParam);
 
         const res = await fetch(
           `${ENV.VITE_BACKEND_BASE_URL}/tele-crm/broadcast-messages?${params.toString()}`,
@@ -557,6 +690,25 @@ export default function BroadcastMessagesRecordsTab() {
               </div>
             </div>
 
+            {/* Retry only "healthy ecosystem engagement" (131049) failures, all pages */}
+            {isEcosystemFilter && (
+              <Button
+                variant='outline'
+                size='sm'
+                onClick={handleRetryEcosystemFailures}
+                disabled={isBulkRetrying || ecosystemFailedCount === 0}
+                title={
+                  ecosystemFailedCount === 0
+                    ? 'Nothing to retry in this date range'
+                    : 'Resend once each message that failed with "not delivered to maintain healthy ecosystem engagement" in this date range (all pages)'
+                }
+                className='h-9 gap-1.5 rounded-lg border-rose-300 text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/40 cursor-pointer shadow-2xs text-xs font-semibold'
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${isBulkRetrying ? 'animate-spin' : ''}`} />
+                Retry ecosystem-limit failures ({ecosystemFailedCount})
+              </Button>
+            )}
+
             {/* Refresh Button */}
             <Button
               variant='outline'
@@ -684,6 +836,7 @@ export default function BroadcastMessagesRecordsTab() {
                       <SelectItem value='sent'>Sent</SelectItem>
                       <SelectItem value='received'>Received</SelectItem>
                       <SelectItem value='failed'>Failed</SelectItem>
+                      <SelectItem value='failed_ecosystem'>Failed – Ecosystem limit</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1253,7 +1406,30 @@ export default function BroadcastMessagesRecordsTab() {
 
                           {/* Status */}
                           <TableCell className='text-center'>
-                            {renderStatusBadge(item.status)}
+                            <div className='flex flex-col items-center gap-1'>
+                              {renderStatusBadge(item.status)}
+                              {item.retried_message_id ? (
+                                <span
+                                  className='text-[10px] font-medium text-muted-foreground'
+                                  title={item.retried_at ? `Retried ${formatToIST(item.retried_at)}` : 'Retried'}
+                                >
+                                  Retried
+                                </span>
+                              ) : isRetryable(item) ? (
+                                <button
+                                  type='button'
+                                  onClick={() => handleRetryOne(item)}
+                                  disabled={retryingIds.has(item.id)}
+                                  title='Resend this message'
+                                  className='inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 dark:text-rose-300 hover:underline cursor-pointer disabled:opacity-60 disabled:cursor-wait'
+                                >
+                                  <RotateCw
+                                    className={`h-3 w-3 ${retryingIds.has(item.id) ? 'animate-spin' : ''}`}
+                                  />
+                                  {retryingIds.has(item.id) ? 'Retrying…' : 'Retry'}
+                                </button>
+                              ) : null}
+                            </div>
                           </TableCell>
 
                           {/* Created / Sent At */}
@@ -1491,7 +1667,7 @@ export default function BroadcastMessagesRecordsTab() {
                 {activeDetailItem.error && (
                   <div className='bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 rounded-xl p-3 flex items-start gap-2 text-xs'>
                     <AlertCircle className='h-4 w-4 text-rose-600 shrink-0 mt-0.5' />
-                    <div className='flex flex-col gap-0.5'>
+                    <div className='flex flex-col gap-0.5 flex-1'>
                       <span className='font-semibold text-rose-800 dark:text-rose-300'>
                         {activeDetailItem.error.title || 'Delivery Failure'}
                       </span>
@@ -1502,6 +1678,29 @@ export default function BroadcastMessagesRecordsTab() {
                       </p>
                     </div>
                   </div>
+                )}
+
+                {/* Retry action for failed outbound messages */}
+                {isRetryable(activeDetailItem) && (
+                  <div className='flex justify-end -mt-1'>
+                    <Button
+                      size='sm'
+                      onClick={() => handleRetryOne(activeDetailItem)}
+                      disabled={retryingIds.has(activeDetailItem.id)}
+                      className='h-8 gap-1.5 text-xs bg-rose-600 hover:bg-rose-700 text-white cursor-pointer'
+                    >
+                      <RotateCw
+                        className={`h-3.5 w-3.5 ${retryingIds.has(activeDetailItem.id) ? 'animate-spin' : ''}`}
+                      />
+                      {retryingIds.has(activeDetailItem.id) ? 'Retrying…' : 'Retry Sending'}
+                    </Button>
+                  </div>
+                )}
+                {activeDetailItem.retried_message_id && (
+                  <p className='text-xs text-muted-foreground -mt-1'>
+                    This message was already resent
+                    {activeDetailItem.retried_at ? ` on ${formatToIST(activeDetailItem.retried_at)}` : ''}.
+                  </p>
                 )}
 
                 {/* Media Preview if Image or Audio */}
