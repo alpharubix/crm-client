@@ -21,6 +21,7 @@ import {
   ExternalLink,
   MessageSquare,
   Sparkles,
+  Download,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -62,6 +63,8 @@ import { ImagePreviewModal } from '@/components/whatsapp/image-preview-modal';
 import { WhatsAppAudioPlayer } from '@/components/whatsapp/whatsapp-audio-player';
 import { ENV } from '@/conf';
 import { formatToIST } from '@/lib/date-utils';
+import { exportToExcel } from '@/utils/importExport';
+import STATES from '@/utils/states.json';
 import {
   retryFailedMessage,
   countEcosystemEngagementFailures,
@@ -102,6 +105,22 @@ export interface BroadcastRecordItem {
   wamid?: string;
   account_id: number | string | null;
   account_name: string | null;
+  // How the account was found: its own phone, or a linked contact's number
+  matched_via?: 'account' | 'contact' | null;
+  contact_name?: string | null;
+  // Only returned when the request asks for include_account_details
+  account_details?: {
+    phone: string | null;
+    email: string | null;
+    state: string | null;
+    city: string | null;
+    pincode: string | null;
+    account_status: string | null;
+    account_stage: string | null;
+    business_status: string | null;
+    distributor_code: string | null;
+    owner_name: string | null;
+  } | null;
   customer_name: string;
   customer_wa_id: string;
   lead_phone: string;
@@ -155,6 +174,50 @@ function formatPhone(phoneStr?: string): string {
     return `+91 ${clean.slice(0, 5)} ${clean.slice(5)}`;
   }
   return phoneStr;
+}
+
+// One Excel row: the message as stored in MongoDB, plus the CRM account columns
+// when the phone number matched one (blank otherwise)
+function toExportRow(item: BroadcastRecordItem) {
+  const account = item.account_details;
+  return {
+    'Sent / Received At (IST)': item.timestamp ? formatToIST(item.timestamp) : '',
+    'WhatsApp Phone': item.customer_wa_id || item.lead_phone || '',
+    'Customer Name': item.customer_name || '',
+    Direction: item.direction,
+    Format: item.msg_type,
+    Template: item.template_name || '',
+    Message: item.message_text || '',
+    Status: item.status,
+    Response: item.response_intent || '',
+    'Response Button': item.response_button || '',
+    Error: item.error
+      ? typeof item.error === 'string'
+        ? item.error
+        : JSON.stringify(item.error)
+      : '',
+    'Message ID': item.wamid || item.id,
+    'Matched Account': account ? 'Yes' : 'No',
+    'Matched Via':
+      item.matched_via === 'contact'
+        ? 'Contact Phone'
+        : item.matched_via === 'account'
+          ? 'Account Phone'
+          : '',
+    'Contact Name': item.contact_name || '',
+    'Account ID': account ? item.account_id : '',
+    'Account Name': account ? item.account_name : '',
+    'Account Phone': account?.phone || '',
+    'Account Email': account?.email || '',
+    State: account?.state || '',
+    City: account?.city || '',
+    Pincode: account?.pincode || '',
+    'Account Status': account?.account_status || '',
+    'Account Stage': account?.account_stage || '',
+    'Business Status': account?.business_status || '',
+    'Distributor Code': account?.distributor_code || '',
+    'Account Owner': account?.owner_name || '',
+  };
 }
 
 // Format timestamp into 12-hour format time & date
@@ -273,6 +336,8 @@ export default function BroadcastMessagesRecordsTab() {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [templateFilter, setTemplateFilter] = useState<string>('all');
   const [interestedFilter, setInterestedFilter] = useState<string>('all');
+  const [stateFilter, setStateFilter] = useState<string>('all');
+  const [isExporting, setIsExporting] = useState(false);
   const [responseScope, setResponseScope] = useState<'all' | 'replies_only'>('all');
   const [fromDate, setFromDate] = useState<string>('');
   const [fromTime, setFromTime] = useState<string>('');
@@ -357,7 +422,9 @@ export default function BroadcastMessagesRecordsTab() {
         : 'for ALL dates (no date range selected)';
     if (
       !window.confirm(
-        `Resend ${ecosystemFailedCount} message(s) that failed with "not delivered to maintain healthy ecosystem engagement" ${rangeLabel}?\n\nOther failed messages will not be resent.`,
+        `Resend ${ecosystemFailedCount} message(s) that failed with "not delivered to maintain healthy ecosystem engagement" ${rangeLabel}?\n\nOther failed messages will not be resent.${
+          stateFilter !== 'all' ? ' The State filter is NOT applied: all states are included.' : ''
+        }`,
       )
     )
       return;
@@ -437,6 +504,92 @@ export default function BroadcastMessagesRecordsTab() {
     }, 2000);
   };
 
+  // Query string for the current filters. Shared by the list and the export.
+  const buildRecordParams = (page: number, limit: number) => {
+    const params = new URLSearchParams();
+    params.append('page', String(page));
+    params.append('limit', String(limit));
+
+    if (appliedSearch) {
+      params.append('search', appliedSearch);
+    }
+    if (directionFilter && directionFilter !== 'all') {
+      params.append('type', directionFilter);
+    }
+    if (msgTypeFilter && msgTypeFilter !== 'all') {
+      params.append('msg_type', msgTypeFilter);
+    }
+    if (statusFilter === 'failed_ecosystem') {
+      params.append('failure_reason', 'ecosystem_engagement');
+    } else if (statusFilter && statusFilter !== 'all') {
+      params.append('status', statusFilter);
+    }
+    if (templateFilter && templateFilter !== 'all') {
+      params.append('template_name', templateFilter);
+    }
+    if (interestedFilter && interestedFilter !== 'all') {
+      params.append('interested_status', interestedFilter);
+    }
+    if (
+      (templateFilter && templateFilter !== 'all') ||
+      (interestedFilter && interestedFilter !== 'all')
+    ) {
+      params.append('response_scope', responseScope);
+    }
+    if (stateFilter !== 'all') params.append('state', stateFilter);
+    if (fromDateParam) params.append('from_date', fromDateParam);
+    if (toDateParam) params.append('to_date', toDateParam);
+    return params;
+  };
+
+  const fetchRecords = async (params: URLSearchParams): Promise<BroadcastRecordsResponse> => {
+    const res = await fetch(
+      `${ENV.VITE_BACKEND_BASE_URL}/tele-crm/broadcast-messages?${params.toString()}`,
+      { credentials: 'include' },
+    );
+    if (!res.ok) {
+      throw new Error(`Failed to load Broadcast messages (${res.status})`);
+    }
+    return res.json();
+  };
+
+  // Export every record matching the current filters (all pages) to Excel
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    const toastId = toast.loading('Preparing export…');
+    try {
+      // Keyed by id: new messages arriving mid-export shift rows between pages
+      const rows = new Map<string, BroadcastRecordItem>();
+      let totalPages = 1;
+      for (let page = 1; page <= totalPages; page++) {
+        const params = buildRecordParams(page, 100);
+        params.append('include_account_details', 'true');
+        const res = await fetchRecords(params);
+        totalPages = res.pagination.total_pages;
+        res.data.forEach((item) => rows.set(item.id, item));
+        toast.loading(`Preparing export… ${rows.size} / ${res.pagination.total}`, {
+          id: toastId,
+        });
+      }
+      if (rows.size === 0) {
+        toast.info('No records to export', { id: toastId });
+        return;
+      }
+      const stateSuffix = stateFilter === 'all' ? '' : `-${stateFilter.replace(/\s+/g, '-')}`;
+      exportToExcel(
+        Array.from(rows.values(), toExportRow),
+        `broadcast-records${stateSuffix}-${format(new Date(), 'yyyy-MM-dd')}`,
+        'Broadcast Records',
+      );
+      toast.success(`Exported ${rows.size} records`, { id: toastId });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Export failed', { id: toastId });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   // Fetch Broadcast records with pagination & filters
   const { data, isLoading, isError, error, refetch, isFetching } =
     useQuery<BroadcastRecordsResponse>({
@@ -450,56 +603,14 @@ export default function BroadcastMessagesRecordsTab() {
         statusFilter,
         templateFilter,
         interestedFilter,
+        stateFilter,
         responseScope,
         fromDate,
         fromTime,
         toDate,
         toTime,
       ],
-      queryFn: async () => {
-        const params = new URLSearchParams();
-        params.append('page', String(currentPage));
-        params.append('limit', String(pageSize));
-
-        if (appliedSearch) {
-          params.append('search', appliedSearch);
-        }
-        if (directionFilter && directionFilter !== 'all') {
-          params.append('type', directionFilter);
-        }
-        if (msgTypeFilter && msgTypeFilter !== 'all') {
-          params.append('msg_type', msgTypeFilter);
-        }
-        if (statusFilter === 'failed_ecosystem') {
-          params.append('failure_reason', 'ecosystem_engagement');
-        } else if (statusFilter && statusFilter !== 'all') {
-          params.append('status', statusFilter);
-        }
-        if (templateFilter && templateFilter !== 'all') {
-          params.append('template_name', templateFilter);
-        }
-        if (interestedFilter && interestedFilter !== 'all') {
-          params.append('interested_status', interestedFilter);
-        }
-        if (
-          (templateFilter && templateFilter !== 'all') ||
-          (interestedFilter && interestedFilter !== 'all')
-        ) {
-          params.append('response_scope', responseScope);
-        }
-        if (fromDateParam) params.append('from_date', fromDateParam);
-        if (toDateParam) params.append('to_date', toDateParam);
-
-        const res = await fetch(
-          `${ENV.VITE_BACKEND_BASE_URL}/tele-crm/broadcast-messages?${params.toString()}`,
-          { credentials: 'include' },
-        );
-
-        if (!res.ok) {
-          throw new Error(`Failed to load Broadcast messages (${res.status})`);
-        }
-        return res.json();
-      },
+      queryFn: () => fetchRecords(buildRecordParams(currentPage, pageSize)),
       placeholderData: keepPreviousData,
     });
 
@@ -608,6 +719,7 @@ export default function BroadcastMessagesRecordsTab() {
     setStatusFilter('all');
     setTemplateFilter('all');
     setInterestedFilter('all');
+    setStateFilter('all');
     setResponseScope('all');
     setFromDate('');
     setFromTime('');
@@ -624,6 +736,7 @@ export default function BroadcastMessagesRecordsTab() {
     statusFilter !== 'all' ||
     templateFilter !== 'all' ||
     interestedFilter !== 'all' ||
+    stateFilter !== 'all' ||
     Boolean(fromDate) ||
     Boolean(toDate);
 
@@ -708,6 +821,19 @@ export default function BroadcastMessagesRecordsTab() {
                 Retry ecosystem-limit failures ({ecosystemFailedCount})
               </Button>
             )}
+
+            {/* Export to Excel (all pages, current filters) */}
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={handleExport}
+              disabled={isExporting || isLoading || isError || pagination.total === 0}
+              title='Export all records matching the current filters to Excel'
+              className='h-9 gap-1.5 rounded-lg border-border/60 text-xs font-semibold cursor-pointer shadow-2xs'
+            >
+              <Download className={`h-3.5 w-3.5 ${isExporting ? 'animate-pulse' : ''}`} />
+              {isExporting ? 'Exporting…' : 'Export'}
+            </Button>
 
             {/* Refresh Button */}
             <Button
@@ -940,6 +1066,32 @@ export default function BroadcastMessagesRecordsTab() {
                     </button>
                   </div>
                 )}
+
+                {/* State Filter (state of the matched CRM account) */}
+                <div className='flex items-center gap-1.5'>
+                  <span className='text-xs text-muted-foreground whitespace-nowrap font-medium'>
+                    State:
+                  </span>
+                  <Select
+                    value={stateFilter}
+                    onValueChange={(val) => {
+                      setStateFilter(val);
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <SelectTrigger className='h-9 text-xs w-[160px] rounded-lg bg-background'>
+                      <SelectValue placeholder='All States' />
+                    </SelectTrigger>
+                    <SelectContent className='max-h-72'>
+                      <SelectItem value='all'>All States</SelectItem>
+                      {[...STATES].sort().map((stateName) => (
+                        <SelectItem key={stateName} value={stateName}>
+                          {stateName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
                 {/* Rows Per Page */}
                 <div className='flex items-center gap-1.5'>
@@ -1240,6 +1392,7 @@ export default function BroadcastMessagesRecordsTab() {
                           {/* Account Name (Our System) */}
                           <TableCell>
                             {hasAccount ? (
+                              <div className='flex flex-col items-start'>
                               <button
                                 type='button'
                                 onClick={() =>
@@ -1253,6 +1406,15 @@ export default function BroadcastMessagesRecordsTab() {
                                   {item.account_name}
                                 </span>
                               </button>
+                              {item.matched_via === 'contact' && (
+                                <span
+                                  className='text-[10px] text-muted-foreground max-w-[220px] truncate'
+                                  title='Matched by a contact number linked to this account'
+                                >
+                                  via contact{item.contact_name ? `: ${item.contact_name}` : ''}
+                                </span>
+                              )}
+                              </div>
                             ) : (
                               <span
                                 className='text-muted-foreground/60 text-xs italic select-none'
