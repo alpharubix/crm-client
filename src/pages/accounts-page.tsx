@@ -1013,10 +1013,10 @@ export default function AccountsPage() {
 
   const { user } = useAuth();
 
-  const isAllowToCreate =
-    user?.role?.toLowerCase().includes('admin') ||
-    user?.role?.toLowerCase().includes('super_admin') ||
-    user?.role?.toLowerCase().includes('manager');
+  // const isAllowToCreate =
+  //   user?.role?.toLowerCase().includes('admin') ||
+  //   user?.role?.toLowerCase().includes('super_admin') ||
+  //   user?.role?.toLowerCase().includes('manager');
 
   return (
     <div className='flex flex-col h-screen overflow-hidden bg-slate-50/50 dark:bg-background'>
@@ -1053,14 +1053,12 @@ export default function AccountsPage() {
 
           {/* Action Buttons */}
           <div className='flex items-center gap-2.5'>
-            {isAllowToCreate && (
               <Button
                 onClick={() => navigate('/accounts/create')}
                 className='bg-blue-600 hover:bg-blue-700 text-white shadow-sm font-medium text-xs rounded-lg px-4 h-9 gap-1.5 cursor-pointer'
               >
                 <Plus className='h-4 w-4' /> Create Account
               </Button>
-            )}
             <UploadCsv isLoading={isLoading} refetch={refetch} />
             <Button
               variant='outline'

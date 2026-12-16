@@ -1707,7 +1707,7 @@ export default function UpdateAccounts() {
                     </FieldRow>
 
                     <FieldRow
-                      label='Source Type *'
+                      label='Source Type'
                       error={errors.sourceType?.message}
                     >
                       <Controller
@@ -1741,7 +1741,7 @@ export default function UpdateAccounts() {
                     )}
 
                     <FieldRow
-                      label='Source Date *'
+                      label='Source Date'
                       error={errors.sourceDate?.message}
                     >
                       <Controller
@@ -1804,7 +1804,7 @@ export default function UpdateAccounts() {
 
                   <div>
                     <FieldRow
-                      label='Call Back Date/ Time *'
+                      label='Call Back Date/ Time'
                       error={errors.callBackDate?.message}
                     >
                       <Controller
@@ -1859,7 +1859,7 @@ export default function UpdateAccounts() {
                     </FieldRow>
 
                     <FieldRow
-                      label='Account Stage *'
+                      label='Account Stage'
                       error={errors.accountStage?.message}
                     >
                       <Controller
@@ -1889,7 +1889,7 @@ export default function UpdateAccounts() {
                     </FieldRow>
 
                     <FieldRow
-                      label='Business Status *'
+                      label='Business Status'
                       error={errors.businessStatus?.message}
                     >
                       <Controller
@@ -2014,14 +2014,14 @@ export default function UpdateAccounts() {
                         <span>{display(data.firstName)}</span>
                       )}
                     </FieldRow>
-                    <FieldRow label='Phone No *' error={errors.phone?.message}>
+                    <FieldRow label='Phone No' error={errors.phone?.message}>
                       {isEdit ? (
                         <Input {...register('phone')} className='h-8' />
                       ) : (
                         <span>{display(data.phone)}</span>
                       )}
                     </FieldRow>
-                    <FieldRow label='Email *' error={errors.email?.message}>
+                    <FieldRow label='Email' error={errors.email?.message}>
                       {isEdit ? (
                         <Input {...register('email')} className='h-8' />
                       ) : (
@@ -2064,7 +2064,7 @@ export default function UpdateAccounts() {
                       />
                     </FieldRow>
                     <FieldRow
-                      label='Profile Type *'
+                      label='Profile Type'
                       error={errors.profileType?.message}
                     >
                       <Controller
@@ -2142,7 +2142,7 @@ export default function UpdateAccounts() {
                         <span>{display(data.description)}</span>
                       )}
                     </FieldRow>
-                    <FieldRow label='GSTN *' error={errors.gstn?.message}>
+                    <FieldRow label='GSTN' error={errors.gstn?.message}>
                       {isEdit ? (
                         <Input {...register('gstn')} className='h-8' />
                       ) : (
@@ -2152,7 +2152,7 @@ export default function UpdateAccounts() {
                   </div>
 
                   <div>
-                    <FieldRow label='Type of Business *' error={errors.typeOfBusiness?.message}>
+                    <FieldRow label='Type of Business' error={errors.typeOfBusiness?.message}>
                       <Controller
                         control={control}
                         name='typeOfBusiness'
@@ -2178,7 +2178,7 @@ export default function UpdateAccounts() {
                       />
                     </FieldRow>
 
-                    <FieldRow label='Division *' error={errors.industry?.message}>
+                    <FieldRow label='Division' error={errors.industry?.message}>
                       <Controller
                         control={control}
                         name='industry'
@@ -2205,7 +2205,7 @@ export default function UpdateAccounts() {
                       />
                     </FieldRow>
 
-                    <FieldRow label='PAN *' error={errors.pan?.message}>
+                    <FieldRow label='PAN' error={errors.pan?.message}>
                       {isEdit ? (
                         <Input {...register('pan')} className='h-8' />
                       ) : (
@@ -2260,11 +2260,7 @@ export default function UpdateAccounts() {
                       </div>
                       <div>
                         <FieldRow
-                          label={
-                            data.profileType === 'Salaried'
-                              ? 'Employer / Company Name *'
-                              : 'Employer / Company Name'
-                          }
+                          label='Employer / Company Name'
                           error={errors.employerName?.message}
                         >
                           {isEdit ? (
@@ -2310,7 +2306,7 @@ export default function UpdateAccounts() {
                       )}
                     </FieldRow>
                     <FieldRow
-                      label='State *'
+                      label='State'
                       error={errors.businessState?.message}
                     >
                       {isEdit ? (
@@ -2359,7 +2355,7 @@ export default function UpdateAccounts() {
                       )}
                     </FieldRow>
                     <FieldRow
-                      label='Pincode *'
+                      label='Pincode'
                       error={errors.businessPincode?.message}
                     >
                       {isEdit ? (
@@ -2423,7 +2419,7 @@ export default function UpdateAccounts() {
                   </div>
                   <div>
                     <FieldRow
-                      label='City *'
+                      label='City'
                       error={errors.businessCity?.message}
                     >
                       {isEdit ? (

@@ -7,7 +7,7 @@ const validStates = new Set(statesData as string[])
 const validCountries = new Set(['India'])
 
 
-export const updateAccountSchema = z.object({
+const accountObject = z.object({
   // ================= Account Status Section =================
   assignmentDate: z.date().optional(),
   callBackDate: z.date({
@@ -186,17 +186,56 @@ export const updateAccountSchema = z.object({
 
   coApplicantCode: z.string().optional(),
   coApplicantYears: z.string().optional(),
-}).superRefine((data, ctx) => {
-  if (
-    data.profileType === 'Salaried' &&
-    (!data.employerName || data.employerName.trim() === '')
-  ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['employerName'],
-      message: 'Employer / Company Name is required for Salaried profiles',
-    })
-  }
 })
 
+
+// Create & update forms: only Account Name, Account Owner, Source, Account Status,
+// First Name and Last Name are mandatory.
+// Format rules still apply when an optional value is entered.
+export const createAccountSchema = accountObject.extend({
+  callBackDate: z.date().optional(),
+  sourceType: z.string().optional(),
+  sourceDate: z.date().optional(),
+  accountStage: z.string().optional(),
+  businessStatus: z.string().optional(),
+  profileType: z.string().optional(),
+  email: z.string().email('Invalid email address').optional().or(z.literal('')),
+  phone: z
+    .string()
+    .regex(/^\d{10}$/, 'Phone number must be exactly 10 digits')
+    .optional()
+    .or(z.literal('')),
+  typeOfBusiness: z.string().optional(),
+  industry: z.string().optional(),
+  gstn: z
+    .string()
+    .regex(
+      /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i,
+      'Invalid GST format (e.g. 22AAAAA0000A1Z5)',
+    )
+    .optional()
+    .or(z.literal('')),
+  pan: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i, 'Invalid PAN format (e.g. ABCDE1234F)')
+    .optional()
+    .or(z.literal('')),
+  businessCity: z
+    .string()
+    .optional()
+    .refine((v) => !v || validCities.has(v), 'Please select a valid predefined city'),
+  businessState: z
+    .string()
+    .optional()
+    .refine((v) => !v || validStates.has(v), 'Please select a valid predefined state'),
+  businessPincode: z
+    .string()
+    .regex(/^\d{6}$/, 'Pincode must be a 6-digit number')
+    .optional()
+    .or(z.literal('')),
+})
+
+// Update uses the same rules as create.
+export const updateAccountSchema = createAccountSchema
 export type UpdateAccountFormValues = z.infer<typeof updateAccountSchema>
+export type CreateAccountFormValues = UpdateAccountFormValues

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from 'react-router-dom'
@@ -28,8 +28,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import {
-  updateAccountSchema,
-  type UpdateAccountFormValues,
+  createAccountSchema,
+  type CreateAccountFormValues as UpdateAccountFormValues,
 } from '@/validators/updateAccount.schema'
 import { ENV } from '@/conf'
 import { X } from 'lucide-react'
@@ -140,7 +140,7 @@ export default function CreateAccount() {
   const [businessPincodeOpen, setBusinessPincodeOpen] = useState(false)
 
   const form = useForm<UpdateAccountFormValues>({
-    resolver: zodResolver(updateAccountSchema),
+    resolver: zodResolver(createAccountSchema),
     mode: 'onChange',
     defaultValues: {
       preferredLanguages: [],
@@ -177,7 +177,25 @@ export default function CreateAccount() {
     },
   })
 
-  const users = usersData?.data || []
+  const { user: authUser } = useAuth()
+
+  // /user/filter may return nothing (or 403) for executives: fall back to the
+  // logged-in user, since an executive can only own their own accounts.
+  const fetchedUsers: { id: string | number; full_name: string }[] =
+    usersData?.data || []
+  const users =
+    fetchedUsers.length > 0
+      ? fetchedUsers
+      : authUser
+        ? [{ id: authUser.user_id, full_name: authUser.user_name }]
+        : []
+
+  // Only one possible owner: preselect it.
+  useEffect(() => {
+    if (users.length === 1 && !watch('accountOwnerId')) {
+      setValue('accountOwnerId', String(users[0].id), { shouldValidate: true })
+    }
+  }, [users.length, users[0]?.id, setValue, watch])
 
   function mapFormToCreatePayload(formData: UpdateAccountFormValues): any {
     console.log('FormData accountOwnerId:', formData.accountOwnerId)
@@ -404,7 +422,7 @@ export default function CreateAccount() {
                   </SelectTrigger>
                   <SelectContent>
                     {users.map((user: any) => (
-                      <SelectItem key={user.id} value={user.id}>
+                      <SelectItem key={user.id} value={String(user.id)}>
                         {user.full_name}
                       </SelectItem>
                     ))}
@@ -445,7 +463,7 @@ export default function CreateAccount() {
               </FieldRow>
 
               <FieldRow
-                label='Source Type *'
+                label='Source Type'
                 error={errors.sourceType?.message}
               >
                 <SelectField
@@ -471,7 +489,7 @@ export default function CreateAccount() {
               )}
 
               <FieldRow
-                label='Source Date *'
+                label='Source Date'
                 error={errors.sourceDate?.message}
               >
                 <DateField
@@ -512,7 +530,7 @@ export default function CreateAccount() {
 
             <div>
               <FieldRow
-                label='Call Back Date/ Time *'
+                label='Call Back Date/ Time'
                 error={errors.callBackDate?.message}
               >
                 <DateField
@@ -559,7 +577,7 @@ export default function CreateAccount() {
               </FieldRow>
 
               <FieldRow
-                label='Account Stage *'
+                label='Account Stage'
                 error={errors.accountStage?.message}
               >
                 <SelectField
@@ -585,7 +603,7 @@ export default function CreateAccount() {
               </FieldRow>
 
               <FieldRow
-                label='Business Status *'
+                label='Business Status'
                 error={errors.businessStatus?.message}
               >
                 <SelectField
@@ -659,10 +677,10 @@ export default function CreateAccount() {
               <FieldRow label='First Name *' error={errors.firstName?.message}>
                 <Input {...register('firstName')} className='h-8' />
               </FieldRow>
-              <FieldRow label='Phone No *' error={errors.phone?.message}>
+              <FieldRow label='Phone No' error={errors.phone?.message}>
                 <Input {...register('phone')} className='h-8' />
               </FieldRow>
-              <FieldRow label='Email *' error={errors.email?.message}>
+              <FieldRow label='Email' error={errors.email?.message}>
                 <Input {...register('email')} className='h-8' />
               </FieldRow>
             </div>
@@ -682,7 +700,7 @@ export default function CreateAccount() {
                 />
               </FieldRow>
               <FieldRow
-                label='Profile Type *'
+                label='Profile Type'
                 error={errors.profileType?.message}
               >
                 <SelectField
@@ -731,12 +749,12 @@ export default function CreateAccount() {
                   className='w-full h-20 px-2 border rounded-md text-sm'
                 />
               </FieldRow>
-              <FieldRow label='GSTN *' error={errors.gstn?.message}>
+              <FieldRow label='GSTN' error={errors.gstn?.message}>
                 <Input {...register('gstn')} className='h-8' />
               </FieldRow>
             </div>
             <div>
-              <FieldRow label='Type of Business *' error={errors.typeOfBusiness?.message}>
+              <FieldRow label='Type of Business' error={errors.typeOfBusiness?.message}>
                 <SelectField
                   value={data.typeOfBusiness}
                   isEdit={true}
@@ -757,7 +775,7 @@ export default function CreateAccount() {
                   }
                 />
               </FieldRow>
-              <FieldRow label='Division *' error={errors.industry?.message} >
+              <FieldRow label='Division' error={errors.industry?.message} >
                 <SelectField
                   value={data.industry}
                   isEdit={true}
@@ -774,7 +792,7 @@ export default function CreateAccount() {
                   onChange={(v) => setValue('industry', v ,{ shouldValidate: true })}
                 />
               </FieldRow>
-              <FieldRow label='PAN *' error={errors.pan?.message}>
+              <FieldRow label='PAN' error={errors.pan?.message}>
                 <Input {...register('pan')} className='h-8' />
               </FieldRow>
             </div>
@@ -815,11 +833,7 @@ export default function CreateAccount() {
                 </div>
                 <div>
                   <FieldRow
-                    label={
-                      data.profileType === 'Salaried'
-                        ? 'Employer / Company Name *'
-                        : 'Employer / Company Name'
-                    }
+                    label='Employer / Company Name'
                     error={errors.employerName?.message}
                   >
                     <Input {...register('employerName')} className='h-8' />
@@ -846,7 +860,7 @@ export default function CreateAccount() {
               <FieldRow label='Street'>
                 <Input {...register('businessStreet')} className='h-8' />
               </FieldRow>
-              <FieldRow label='State *' error={errors.businessState?.message}>
+              <FieldRow label='State' error={errors.businessState?.message}>
                 <div className='relative'>
                   <Input
                     value={businessStateSearch}
@@ -886,7 +900,7 @@ export default function CreateAccount() {
                 </div>
               </FieldRow>
               <FieldRow
-                label='Pincode *'
+                label='Pincode'
                 error={errors.businessPincode?.message}
               >
                 <div className='relative'>
@@ -933,7 +947,7 @@ export default function CreateAccount() {
               </FieldRow>
             </div>
             <div>
-              <FieldRow label='City *' error={errors.businessCity?.message}>
+              <FieldRow label='City' error={errors.businessCity?.message}>
                 <div className='relative'>
                   <Input
                     value={businessCitySearch}
