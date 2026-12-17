@@ -231,6 +231,9 @@ export default function CandidateKanban() {
     queryFn: async () => {
       const p = new URLSearchParams()
       p.set('page', '1')
+      // Board shows every candidate of this JR in one go, with card fields only
+      p.set('limit', '1000')
+      p.set('slim', 'true')
       p.set('job_requirement_id', jrId || '')
       if (filters.candidate_status)
         p.set('candidate_status', filters.candidate_status)
@@ -258,7 +261,7 @@ export default function CandidateKanban() {
     queryKey: ['job-requirement', jrId],
     queryFn: async () => {
       const res = await fetch(
-        `${ENV.VITE_BACKEND_BASE_URL}/job-requirements?jr_id=${jrId}`,
+        `${ENV.VITE_BACKEND_BASE_URL}/job-requirements?jr_id=${jrId}&include_notes=false`,
         { credentials: 'include' },
       )
       return res.json()
