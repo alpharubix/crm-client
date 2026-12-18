@@ -1239,6 +1239,7 @@ export default function UpdateAccounts() {
                         <TableHeader className='bg-muted'>
                           <TableRow>
                             <TableHead>Contact Name</TableHead>
+                            <TableHead>Designation</TableHead>
                             <TableHead>Phone</TableHead>
                             <TableHead>Mobile</TableHead>
                             <TableHead>Email</TableHead>
@@ -1266,6 +1267,7 @@ export default function UpdateAccounts() {
                                     contact.first_name ||
                                     '—'}
                                 </TableCell>
+                                <TableCell>{contact.designation || '—'}</TableCell>
                                 <TableCell>{contact.phone || '—'}</TableCell>
                                 <TableCell>{contact.mobile || '—'}</TableCell>
                                 <TableCell>{contact.email || '—'}</TableCell>
