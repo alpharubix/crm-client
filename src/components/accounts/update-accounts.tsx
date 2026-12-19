@@ -2868,6 +2868,7 @@ export default function UpdateAccounts() {
                     leadPhone={data?.phone || accountData?.phone}
                     leadStatus={accountData?.account_status}
                     activities={accountData?.telecrm_activities}
+                    accountId={accountData?.id || data?.id || id}
                   />
                 </CardContent>
 

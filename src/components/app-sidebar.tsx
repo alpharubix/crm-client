@@ -56,8 +56,12 @@ const data = {
           url: '/account-tasks',
         },
         {
-          title: 'Call Recordings',
-          url: '/call-recordings',
+          title: 'R1Voice Call Recordings',
+          url: '/r1xvoice-recordings',
+        },
+        {
+          title: 'TeleCRM Call Recordings',
+          url: '/telecrm-call-recordings',
         },
         {
           title: 'WhatsApp Record',
@@ -292,7 +296,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               } else {
                 items = items?.filter((subItem) => {
                   if (
-                    (subItem.url === '/call-recordings' ||
+                    (subItem.url === '/telecrm-call-recordings' ||
                       subItem.url === '/whatsapp-records') &&
                     !isSuperAdmin
                   ) {

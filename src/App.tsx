@@ -98,12 +98,16 @@ export default function App() {
               <Route path='/accounts' element={<AccountPage />} />
               <Route path='/account-tasks' element={<AccountTasksPage />} />
               <Route element={<ProtectedLogRoute />}>
-                <Route path='/call-recordings' element={<CallRecordingsPage />} />
+                <Route path='/telecrm-call-recordings' element={<CallRecordingsPage />} />
                 <Route
                   path='/whatsapp-records'
                   element={<CallRecordingsPage defaultTab='whatsapp' />}
                 />
               </Route>
+              <Route
+                path='/r1xvoice-recordings'
+                element={<CallRecordingsPage defaultTab='r1voice' />}
+              />
               <Route
                 path='/broadcast-whatsapp'
                 element={<CallRecordingsPage defaultTab='broadcast' />}

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { formatDistanceToNowStrict } from 'date-fns';
 import {
   PhoneOutgoing,
   PhoneIncoming,
@@ -14,6 +16,7 @@ import {
   Check,
   RefreshCw,
   Loader2,
+  Play,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +32,11 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ENV } from '@/conf';
+import { formatToIST } from '@/lib/date-utils';
+import users from '@/utils/users.json';
+import type { R1VoiceRecordingItem } from '@/components/r1voice/r1voice-tab';
+
+const R1VOICE_API = `${ENV.VITE_BACKEND_BASE_URL}/call-recording`;
 
 // Custom SIM card icon matching the reference screenshot
 function SimCardIcon({
@@ -119,6 +127,8 @@ export interface TeleCRMPayload {
     duration?: string;
   };
   raw?: Record<string, any>;
+  // Set when this row is an R1Voice recording mapped to the account
+  r1voice?: R1VoiceRecordingItem;
 }
 
 // Helper to extract initials from employee email or name
@@ -155,12 +165,14 @@ interface TeleCRMActivityHistoryProps {
   leadPhone?: string;
   leadStatus?: string;
   activities?: TeleCRMPayload[];
+  accountId?: string | number | null;
 }
 
 export default function TeleCRMActivityHistory({
   leadPhone,
   leadStatus,
   activities,
+  accountId,
 }: TeleCRMActivityHistoryProps) {
   const [remoteActivities, setRemoteActivities] = useState<TeleCRMPayload[]>(
     [],
@@ -209,8 +221,102 @@ export default function TeleCRMActivityHistory({
     fetchActivities();
   }, [leadPhone, activities, fetchActivities]);
 
-  const dataList =
+  const telecrmList =
     activities && activities.length > 0 ? activities : remoteActivities;
+
+  // R1Voice recordings mapped to this account (shown in the same list)
+  const { data: r1Data } = useQuery<{ data: R1VoiceRecordingItem[] }>({
+    queryKey: ['account-r1voice-recordings', accountId],
+    enabled: Boolean(accountId),
+    retry: false,
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        account_id: String(accountId),
+        page: '1',
+        limit: '100',
+      });
+      const res = await fetch(`${R1VOICE_API}/?${params.toString()}`, {
+        credentials: 'include',
+      });
+      if (!res.ok) throw new Error(`R1Voice recordings ${res.status}`);
+      return res.json();
+    },
+  });
+
+  const r1Items = useMemo<TeleCRMPayload[]>(
+    () =>
+      (r1Data?.data ?? []).map((r) => {
+        const t = (r.call_type || '').toLowerCase();
+        const type = t.includes('miss')
+          ? 'missed'
+          : t.includes('inc') || t.includes('rec')
+            ? 'incoming'
+            : 'outgoing';
+        const secs = parseInt(String(r.call_duration || '0'), 10) || 0;
+        const d = new Date(r.call_created_time);
+        return {
+          id: `r1voice-${r.id}`,
+          status: 'R1Voice',
+          relative_time: isNaN(d.getTime())
+            ? ''
+            : formatDistanceToNowStrict(d),
+          call_action: {
+            type,
+            duration: secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s` : `${secs}s`,
+            creation_timestamp: formatToIST(r.call_created_time),
+            feedback: 'R1Voice',
+            actor_employee_email:
+              (users as Record<string, string>)[r.user_id] || 'R1Voice',
+          },
+          r1voice: r,
+        } as TeleCRMPayload;
+      }),
+    [r1Data],
+  );
+
+  const dataList = [...r1Items, ...telecrmList];
+
+  // R1Voice playback (requires auth, so fetched as a blob)
+  const [activeR1, setActiveR1] = useState<R1VoiceRecordingItem | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioLoading, setAudioLoading] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeR1) return;
+    const controller = new AbortController();
+    let objectUrl: string | null = null;
+    setAudioLoading(true);
+    setAudioError(null);
+    setAudioUrl(null);
+    (async () => {
+      try {
+        const res = await fetch(`${R1VOICE_API}/file`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            recording_id: activeR1.id,
+            recording_path: activeR1.recording_path,
+          }),
+          signal: controller.signal,
+        });
+        if (res.status === 204) throw new Error('Recording file not found');
+        if (!res.ok) throw new Error(`Failed to load recording (${res.status})`);
+        objectUrl = URL.createObjectURL(await res.blob());
+        setAudioUrl(objectUrl);
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+        setAudioError(err instanceof Error ? err.message : 'Failed to load recording');
+      } finally {
+        if (!controller.signal.aborted) setAudioLoading(false);
+      }
+    })();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [activeR1]);
 
   const [activeFilter, setActiveFilter] = useState<
     'all' | 'outgoing' | 'incoming' | 'missed'
@@ -219,7 +325,7 @@ export default function TeleCRMActivityHistory({
   const [selectedItem, setSelectedItem] = useState<TeleCRMPayload | null>(null);
 
   // Extract the latest lead metadata from the first payload
-  const primaryItem = dataList[0];
+  const primaryItem = telecrmList[0];
   const primaryLead = primaryItem?.leads;
   const displayPhone =
     primaryLead?.alternate_phone || primaryItem?.lead_phone || '';
@@ -403,7 +509,7 @@ export default function TeleCRMActivityHistory({
           {isLoading ? (
             <div className='p-8 flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground'>
               <Loader2 className='size-5 animate-spin text-primary' />
-              <span>Fetching call recordings from TeleCRM...</span>
+              <span>Fetching call recordings...</span>
             </div>
           ) : filteredList.length === 0 ? (
             <div className='p-8 text-center text-sm text-muted-foreground space-y-2'>
@@ -473,7 +579,9 @@ export default function TeleCRMActivityHistory({
               return (
                 <div
                   key={item.id || index}
-                  onClick={() => setSelectedItem(item)}
+                  onClick={() =>
+                    item.r1voice ? setActiveR1(item.r1voice) : setSelectedItem(item)
+                  }
                   className='px-4 py-3 hover:bg-muted/30 transition-colors cursor-pointer flex items-center justify-between gap-3 group'
                 >
                   {/* Left Section: Pin, SIM, Call Direction, Duration, Timestamp, Recording, Status & Notes */}
@@ -519,6 +627,27 @@ export default function TeleCRMActivityHistory({
                           {duration}
                         </span>
 
+                        {/* R1Voice recording: play in a dialog */}
+                        {item.r1voice && (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button
+                                type='button'
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveR1(item.r1voice!);
+                                }}
+                                className='inline-flex items-center gap-1 text-blue-600 hover:text-blue-700 p-0.5 rounded hover:bg-muted cursor-pointer'
+                              >
+                                <Play className='size-3.5' />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side='top'>
+                              Play R1Voice recording
+                            </TooltipContent>
+                          </Tooltip>
+                        )}
+
                         {/* Audio / Recording Redirection Link (as requested: redirect to TeleCRM recording) */}
                         {recordingUrl && (
                           <Tooltip>
@@ -557,7 +686,8 @@ export default function TeleCRMActivityHistory({
                               type='button'
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedItem(item);
+                                if (item.r1voice) setActiveR1(item.r1voice);
+                                else setSelectedItem(item);
                               }}
                               className='text-muted-foreground/60 hover:text-foreground transition-colors p-0.5 cursor-pointer'
                             >
@@ -585,9 +715,11 @@ export default function TeleCRMActivityHistory({
 
                         {/* Note text */}
                         <span className='text-muted-foreground'>
-                          {noteText
-                            ? `(Note: ${noteText})`
-                            : '(Note not added)'}
+                          {item.r1voice
+                            ? `(${item.r1voice.to_phone || ''})`
+                            : noteText
+                              ? `(Note: ${noteText})`
+                              : '(Note not added)'}
                         </span>
                       </div>
                     </div>
@@ -608,7 +740,9 @@ export default function TeleCRMActivityHistory({
                         </div>
                       </TooltipTrigger>
                       <TooltipContent side='left'>
-                        <p className='font-medium'>TeleCRM Agent</p>
+                        <p className='font-medium'>
+                          {item.r1voice ? 'R1Voice User' : 'TeleCRM Agent'}
+                        </p>
                         <p className='text-[11px] text-muted-foreground'>
                           {actorEmail}
                         </p>
@@ -651,7 +785,7 @@ export default function TeleCRMActivityHistory({
         {/* Footer info banner */}
         <div className='px-4 py-2 bg-muted/10 border-t flex items-center justify-between text-xs text-muted-foreground'>
           <span>
-            TeleCRM Activity History • Showing {displayedList.length} of{' '}
+            TeleCRM + R1Voice Activity • Showing {displayedList.length} of{' '}
             {filteredList.length} calls
           </span>
           <span className='flex items-center gap-1'>
@@ -659,6 +793,46 @@ export default function TeleCRMActivityHistory({
             recording
           </span>
         </div>
+
+        {/* ================= R1Voice playback ================= */}
+        <Dialog
+          open={!!activeR1}
+          onOpenChange={(open) => !open && setActiveR1(null)}
+        >
+          <DialogContent className='sm:max-w-md'>
+            <DialogHeader>
+              <DialogTitle className='flex items-center gap-2 text-base font-semibold'>
+                <Volume2 className='size-5 text-blue-600' />
+                R1Voice Call Recording
+              </DialogTitle>
+            </DialogHeader>
+            {activeR1 && (
+              <div className='flex flex-col gap-3 py-2 text-xs'>
+                <div className='flex justify-between'>
+                  <span className='text-muted-foreground'>Timestamp:</span>
+                  <span className='font-medium'>
+                    {formatToIST(activeR1.call_created_time)}
+                  </span>
+                </div>
+                <div className='flex justify-between'>
+                  <span className='text-muted-foreground'>To / From:</span>
+                  <span className='font-mono font-medium'>
+                    {activeR1.to_phone || '—'} / {activeR1.from_phone || '—'}
+                  </span>
+                </div>
+                {audioLoading ? (
+                  <div className='flex items-center justify-center gap-2 py-6 text-muted-foreground'>
+                    <Loader2 className='size-4 animate-spin' /> Loading recording...
+                  </div>
+                ) : audioError ? (
+                  <p className='text-destructive text-center py-4'>{audioError}</p>
+                ) : audioUrl ? (
+                  <audio controls autoPlay src={audioUrl} className='w-full' />
+                ) : null}
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
 
         {/* ================= Details Dialog (Full Payload View) ================= */}
         <Dialog

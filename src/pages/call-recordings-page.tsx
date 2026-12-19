@@ -7,24 +7,21 @@ import {
   PhoneMissed,
   Search,
   RotateCw,
-  Phone,
   Copy,
   Check,
   ExternalLink,
   Building2,
-  Lock,
   Headphones,
   Volume2,
   Calendar as CalendarIcon,
   Clock,
   RotateCcw,
-  User,
   X,
-  Play,
   MessageSquare,
   Megaphone,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import R1VoiceRecordsTab from '@/components/r1voice/r1voice-tab';
 import WhatsAppRecordsTab from '@/components/telecrm/whatsapp-records-tab';
 import BroadcastMessagesRecordsTab from '@/components/telecrm/broadcast-messages-records-tab';
 import { cn } from '@/lib/utils';
@@ -230,53 +227,66 @@ export function formatActorName(nameOrEmail?: string): string {
 export default function CallRecordingsPage({
   defaultTab,
 }: {
-  defaultTab?: 'calls' | 'whatsapp' | 'broadcast';
+  defaultTab?: 'r1voice' | 'calls' | 'whatsapp' | 'broadcast';
 } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const currentTab = useMemo<'calls' | 'whatsapp' | 'broadcast'>(() => {
+  const currentTab = useMemo<'r1voice' | 'calls' | 'whatsapp' | 'broadcast'>(() => {
     if (location.pathname === '/broadcast-whatsapp' || location.pathname === '/broadcast-messages') {
       return 'broadcast';
     }
     if (location.pathname === '/whatsapp-records') return 'whatsapp';
+    if (location.pathname === '/r1xvoice-recordings') return 'r1voice';
+
 
     const tabParam = searchParams.get('tab');
     if (
-      tabParam === 'broadcast' ||
-      tabParam === 'broadcast-whatsapp' ||
-      tabParam === 'broadcast-messages'
+      tabParam === 'broadcast'
     ) {
       return 'broadcast';
     }
     if (
-      tabParam === 'whatsapp' ||
-      tabParam === 'whatsapp-record' ||
-      tabParam === 'whatsapp-records'
+      tabParam === 'whatsapp'
     ) {
       return 'whatsapp';
     }
+    if (
+      tabParam === 'r1voice'
+    ) {
+      return 'r1voice';
+    }
     if (defaultTab === 'broadcast') return 'broadcast';
     if (defaultTab === 'whatsapp') return 'whatsapp';
+    if (defaultTab === 'r1voice') return 'r1voice';
     return 'calls';
   }, [location.pathname, searchParams, defaultTab]);
 
-  const handleTabChange = (targetTab: 'calls' | 'whatsapp' | 'broadcast') => {
+  const handleTabChange = (targetTab: 'r1voice' | 'calls' | 'whatsapp' | 'broadcast') => {
     if (
       location.pathname === '/whatsapp-records' ||
       location.pathname === '/broadcast-whatsapp' ||
-      location.pathname === '/broadcast-messages'
+      location.pathname === '/broadcast-messages' ||
+      location.pathname === '/r1xvoice-recordings'
     ) {
       if (targetTab === 'calls') {
-        navigate('/call-recordings');
+        navigate('/telecrm-call-recordings');
       } else if (targetTab === 'whatsapp') {
         navigate('/whatsapp-records');
       } else if (targetTab === 'broadcast') {
         navigate('/broadcast-whatsapp');
+      } else if (targetTab === 'r1voice') {
+        navigate('/r1xvoice-recordings');
       }
     } else {
-      if (targetTab === 'whatsapp') {
+      if(targetTab === 'r1voice') {
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', 'r1voice');
+          return next;
+        });
+      } else if (targetTab === 'whatsapp') {
         setSearchParams((prev) => {
           const next = new URLSearchParams(prev);
           next.set('tab', 'whatsapp');
@@ -322,7 +332,7 @@ export default function CallRecordingsPage({
   const { data, isLoading, isFetching, isError, error, refetch } =
     useQuery<CallRecordingsResponse>({
       queryKey: [
-        'call-recordings',
+        'telecrm-call-recordings',
         currentPage,
         pageSize,
         appliedSearch,
@@ -573,6 +583,20 @@ export default function CallRecordingsPage({
           <div className='flex items-center gap-1 sm:gap-2'>
             <button
               type='button'
+              onClick={() => handleTabChange('r1voice')}
+              className={cn(
+                'inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer',
+                currentTab === 'r1voice'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400 font-bold'
+                  : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border/80',
+              )}
+            >
+              <Headphones className='h-4 w-4' />
+              <span>R1Voice Call Recordings</span>
+            </button>
+
+            <button
+              type='button'
               onClick={() => handleTabChange('calls')}
               className={cn(
                 'inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 transition-all cursor-pointer',
@@ -582,7 +606,7 @@ export default function CallRecordingsPage({
               )}
             >
               <Headphones className='h-4 w-4' />
-              <span>Call Recordings</span>
+              <span>TeleCRM Call Recordings</span>
             </button>
 
             <button
@@ -635,6 +659,10 @@ export default function CallRecordingsPage({
           <div className='flex-1 min-h-0 flex flex-col overflow-hidden'>
             <WhatsAppRecordsTab />
           </div>
+        ) : currentTab === 'r1voice' ? (
+          <div className='flex-1 min-h-0 flex flex-col overflow-hidden'>
+            <R1VoiceRecordsTab />
+          </div>
         ) : (
           <div className='flex-1 min-h-0 flex flex-col overflow-hidden'>
             {/* Top Header */}
@@ -646,7 +674,7 @@ export default function CallRecordingsPage({
             <div>
               <div className='flex items-center gap-2'>
                 <h1 className='text-xl font-bold text-foreground tracking-tight'>
-                  Call Recordings
+                  TeleCRM Call Recordings
                 </h1>
               </div>
               <p className='text-xs text-muted-foreground mt-0.5'>
