@@ -18,6 +18,15 @@ export const updateContactSchema = z.object({
     .regex(/^\+?[0-9\s-]{10,15}$/, 'Invalid phone number')
     .optional()
     .or(z.literal('')),
+  alternativePhone: z.string().optional(),
+  linkedInUrl: z.string().optional(),
+  instagramUrl: z.string().optional(),
+  facebookUrl: z.string().optional(),
+  alternativeEmail1: z
+    .string()
+    .email('Invalid email address')
+    .optional()
+    .or(z.literal('')),
 
   accountName: z.string().optional(),
 
