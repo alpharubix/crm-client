@@ -1201,7 +1201,7 @@ export default function UpdateAccounts() {
               </TabsList>
             </div>
 
-            <div className='p-4 border border-t-0 border-border rounded-b-xl bg-background/50 shadow-sm min-h-62.5 scroll-auto *:**:overflow-y-auto '>
+            <div className='p-4 border border-t-0 border-border rounded-b-xl bg-background/50 shadow-sm min-h-62.5 scroll-auto'>
               {/* ===== CONTACTS TAB ===== */}
               <TabsContent value='contacts' className='space-y-4 m-0'>
                 {selectedContactId ? (
