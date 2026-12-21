@@ -1201,7 +1201,7 @@ export default function UpdateAccounts() {
               </TabsList>
             </div>
 
-            <div className='p-4 border border-t-0 border-border rounded-b-xl bg-background/50 shadow-sm min-h-62.5'>
+            <div className='p-4 border border-t-0 border-border rounded-b-xl bg-background/50 shadow-sm min-h-62.5 scroll-auto *:**:overflow-y-auto '>
               {/* ===== CONTACTS TAB ===== */}
               <TabsContent value='contacts' className='space-y-4 m-0'>
                 {selectedContactId ? (
@@ -1243,6 +1243,8 @@ export default function UpdateAccounts() {
                             <TableHead>Phone</TableHead>
                             <TableHead>Mobile</TableHead>
                             <TableHead>Email</TableHead>
+                            <TableHead>Secondary Email</TableHead>
+                            <TableHead>LinkedIn URL</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1271,6 +1273,8 @@ export default function UpdateAccounts() {
                                 <TableCell>{contact.phone || '—'}</TableCell>
                                 <TableCell>{contact.mobile || '—'}</TableCell>
                                 <TableCell>{contact.email || '—'}</TableCell>
+                                <TableCell>{contact.secondary_email || '—'}</TableCell>
+                                <TableCell>{contact.social_media_details?.linkedin_url || '—'}</TableCell>
                               </TableRow>
                             ))
                           )}

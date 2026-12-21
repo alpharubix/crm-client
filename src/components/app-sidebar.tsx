@@ -297,7 +297,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 items = items?.filter((subItem) => {
                   if (
                     (subItem.url === '/telecrm-call-recordings' ||
-                      subItem.url === '/whatsapp-records') &&
+                      subItem.url === '/whatsapp-records') || subItem.url === '/r1xvoice-recordings' &&
                     !isSuperAdmin
                   ) {
                     return false

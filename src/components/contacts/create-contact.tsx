@@ -43,6 +43,11 @@ export default function CreateContact() {
       secondaryEmail: '',
       mobile: '',
       phone: '',
+      alternativePhone: '',
+      linkedInUrl: '',
+      instagramUrl: '',
+      facebookUrl: '',
+      alternativeEmail1: '',
       leadSource: prefilledData.leadSource || '',
       street: '',
       city: '',
@@ -107,6 +112,13 @@ export default function CreateContact() {
         secondary_email: values.secondaryEmail || undefined,
         mobile: values.mobile || undefined,
         phone: values.phone || undefined,
+        social_media_details: {
+          alternative_phone: values.alternativePhone,
+          linkedin_url: values.linkedInUrl,
+          instagram_url: values.instagramUrl,
+          facebook_url: values.facebookUrl,
+          alternative_email_1: values.alternativeEmail1,
+        },
         lead_source: values.leadSource,
         street: values.street,
         city: values.city,
@@ -153,7 +165,7 @@ export default function CreateContact() {
           <Button
             variant='outline'
             className='cursor-pointer'
-            onClick={() => navigate('/contacts')}
+            onClick={() => navigate(-1)}
           >
             Cancel
           </Button>
@@ -316,13 +328,6 @@ export default function CreateContact() {
         <SectionHeader title='Contact Details' />
         <CardContent className='p-0 grid grid-cols-1 md:grid-cols-2 border-b'>
           <div className='md:border-r'>
-            <FieldRow label='Email *' error={errors.email?.message}>
-              <Input
-                {...register('email')}
-                placeholder='Email'
-                className='h-8'
-              />
-            </FieldRow>
             <FieldRow label='Mobile *' error={errors.mobile?.message}>
               <Input
                 {...register('mobile')}
@@ -330,8 +335,31 @@ export default function CreateContact() {
                 className='h-8'
               />
             </FieldRow>
+
+             <FieldRow label='Phone' error={errors.phone?.message}>
+              <Input
+                {...register('phone')}
+                placeholder='Phone'
+                className='h-8'
+              />
+            </FieldRow>
+
+             <FieldRow label=' Alternative Phone' error={errors.alternativePhone?.message}>
+              <Input
+                {...register('alternativePhone')}
+                placeholder='Alternative Phone'
+                className='h-8'
+              />
+            </FieldRow>
           </div>
           <div>
+            <FieldRow label='Primary Email *' error={errors.email?.message}>
+              <Input
+                {...register('email')}
+                placeholder='Email'
+                className='h-8'
+              />
+            </FieldRow>
             <FieldRow
               label='Secondary Email'
               error={errors.secondaryEmail?.message}
@@ -342,12 +370,33 @@ export default function CreateContact() {
                 className='h-8'
               />
             </FieldRow>
-            <FieldRow label='Phone' error={errors.phone?.message}>
+
+            <FieldRow
+              label='Alternative Email 1'
+              error={errors.alternativeEmail1?.message}
+            >
               <Input
-                {...register('phone')}
-                placeholder='Phone'
+                {...register('alternativeEmail1')}
+                placeholder='Alternative Email 1'
                 className='h-8'
               />
+            </FieldRow>
+          </div>
+        </CardContent>
+
+        <SectionHeader title='Social Media' />
+        <CardContent className='p-0 grid grid-cols-1 md:grid-cols-2 border-b'>
+          <div className='md:border-r'>
+            <FieldRow label='LinkedIn URL' error={errors.linkedInUrl?.message}>
+                <Input {...register('linkedInUrl')} placeholder='LinkedIn URL' className='h-8' />
+            </FieldRow>
+
+            <FieldRow label='Instagram URL' error={errors.instagramUrl?.message}>
+                <Input {...register('instagramUrl')} placeholder='Instagram URL' className='h-8' />
+            </FieldRow>
+
+            <FieldRow label='Facebook URL' error={errors.facebookUrl?.message}>
+                <Input {...register('facebookUrl')} placeholder='Facebook URL' className='h-8' />
             </FieldRow>
           </div>
         </CardContent>

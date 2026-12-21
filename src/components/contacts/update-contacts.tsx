@@ -54,6 +54,12 @@ function mapContactToForm(apiData: any): UpdateContactFormValues {
     designation: apiData.designation || '',
     mobile: apiData.mobile || '',
     phone: apiData.phone || '',
+    alternativePhone: apiData.social_media_details?.alternative_phone || '',
+    linkedInUrl: apiData.social_media_details?.linkedin_url || '',
+    instagramUrl: apiData.social_media_details?.instagram_url || '',
+    facebookUrl: apiData.social_media_details?.facebook_url || '',
+    alternativeEmail1:
+      apiData.social_media_details?.alternative_email_1 || '',
     accountName: apiData.parent_account?.account_name || '',
     email: apiData.email || '',
     secondaryEmail: apiData.secondary_email || '',
@@ -96,6 +102,22 @@ function mapFormToApi(
       payload[apiKey] = value
     }
   })
+
+  if (
+    dirtyFields.alternativePhone ||
+    dirtyFields.linkedInUrl ||
+    dirtyFields.instagramUrl ||
+    dirtyFields.facebookUrl ||
+    dirtyFields.alternativeEmail1
+  ) {
+    payload.social_media_details = {
+      alternative_phone: formData.alternativePhone,
+      linkedin_url: formData.linkedInUrl,
+      instagram_url: formData.instagramUrl,
+      facebook_url: formData.facebookUrl,
+      alternative_email_1: formData.alternativeEmail1,
+    }
+  }
 
   return payload
 }
@@ -376,13 +398,52 @@ export default function UpdateContacts({
               )}
             </FieldRow>
 
-            <FieldRow label='Created By'>
-              <span>{data.createdBy}</span>
+            <FieldRow label='Alternative Phone' error={errors.alternativePhone?.message}>
+              {isEdit ? (
+                <Input {...register('alternativePhone')} className='h-8' />
+              ) : (
+                <span>{data.alternativePhone || '—'}</span>
+              )}
             </FieldRow>
 
-            <FieldRow label='Modified By'>
-              <span>{data.modifiedBy}</span>
+            <FieldRow label='LinkedIn URL' error={errors.linkedInUrl?.message}>
+              {isEdit ? (
+                <Input {...register('linkedInUrl')} className='h-8' />
+              ) : (
+                data.linkedInUrl ? (
+                  <a
+                    href={data.linkedInUrl.startsWith('http')
+                      ? data.linkedInUrl
+                      : `https://${data.linkedInUrl}`}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                    className='text-blue-600 hover:underline'
+                  >
+                    {data.linkedInUrl}
+                  </a>
+                ) : (
+                  <span>—</span>
+                )
+              )}
             </FieldRow>
+
+            <FieldRow label='Instagram URL' error={errors.instagramUrl?.message}>
+              {isEdit ? (
+                <Input {...register('instagramUrl')} className='h-8' />
+              ) : (
+                <span>{data.instagramUrl || '—'}</span>
+              )}
+            </FieldRow>
+
+            <FieldRow label='Facebook URL' error={errors.facebookUrl?.message}>
+              {isEdit ? (
+                <Input {...register('facebookUrl')} className='h-8' />
+              ) : (
+                <span>{data.facebookUrl || '—'}</span>
+              )}
+            </FieldRow>
+
+
           </div>
 
           <div>
@@ -406,7 +467,7 @@ export default function UpdateContacts({
               <span>{data.accountName || '—'}</span>
             </FieldRow>
 
-            <FieldRow label='Email' error={errors.email?.message}>
+            <FieldRow label='Primary Email' error={errors.email?.message}>
               {isEdit ? (
                 <Input {...register('email')} className='h-8' />
               ) : (
@@ -423,6 +484,25 @@ export default function UpdateContacts({
               ) : (
                 <span>{data.secondaryEmail || '—'}</span>
               )}
+            </FieldRow>
+
+            <FieldRow
+              label='Alternative Email 1'
+              error={errors.alternativeEmail1?.message}
+            >
+              {isEdit ? (
+                <Input {...register('alternativeEmail1')} className='h-8' />
+              ) : (
+                <span>{data.alternativeEmail1 || '—'}</span>
+              )}
+            </FieldRow>
+
+            <FieldRow label='Created By'>
+              <span>{data.createdBy}</span>
+            </FieldRow>
+
+            <FieldRow label='Modified By'>
+              <span>{data.modifiedBy}</span>
             </FieldRow>
           </div>
         </CardContent>
