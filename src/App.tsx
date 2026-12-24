@@ -7,6 +7,9 @@ import ProtectedRoute, {
 import PublicRoute from './components/public-routes';
 import SidebarComponent from './components/sidebar-component';
 import { GlobalProgressBar } from './components/global-progress-bar';
+import ChristmasSnow from './components/christmas-snow';
+import ChristmasSanta from './components/christmas-santa';
+import ChristmasClickEffects from './components/christmas-click-effects';
 import { Spinner } from './components/ui/spinner';
 import DealsKanban from './components/deals/deals-kanban';
 import HiringKanban from './components/hiring/hiring-kanban';
@@ -74,6 +77,9 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <ChristmasSnow />
+        <ChristmasSanta />
+        <ChristmasClickEffects />
         <GlobalProgressBar />
         <Suspense
           fallback={

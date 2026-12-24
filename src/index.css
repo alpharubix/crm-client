@@ -192,3 +192,79 @@
 .b-red {
   outline: 1px solid red;
 }
+
+/* Christmas Santa & reindeer animations */
+@keyframes reindeer-gallop {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.8deg);
+  }
+  50% {
+    transform: translateY(-4.5px) rotate(1.8deg);
+  }
+}
+
+@keyframes reindeer-legs-front {
+  0%, 100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes reindeer-legs-back {
+  0%, 100% {
+    transform: rotate(18deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+
+@keyframes santa-wave {
+  0%, 100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes rudolph-pulse {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.reindeer-gallop {
+  animation: reindeer-gallop 0.56s ease-in-out infinite;
+}
+
+.reindeer-legs-front {
+  animation: reindeer-legs-front 0.56s ease-in-out infinite;
+}
+
+.reindeer-legs-back {
+  animation: reindeer-legs-back 0.56s ease-in-out infinite;
+}
+
+.santa-wave-arm {
+  animation: santa-wave 0.95s ease-in-out infinite;
+}
+
+.rudolph-nose-glow {
+  animation: rudolph-pulse 1.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reindeer-gallop,
+  .reindeer-legs-front,
+  .reindeer-legs-back,
+  .santa-wave-arm,
+  .rudolph-nose-glow {
+    animation: none;
+  }
+}
