@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Sparkles,
   Laptop,
+  Snowflake,
 } from 'lucide-react'
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -28,6 +29,8 @@ import {
 import { useAuth } from '@/context/auth-context'
 import { useTheme } from 'next-themes'
 import { cn } from '@/lib/utils'
+import { Switch } from '@/components/ui/switch'
+import { useSnowEffect } from '@/hooks/use-snow-effect'
 
 export function NavUser({
   user,
@@ -41,6 +44,7 @@ export function NavUser({
   const { isMobile } = useSidebar()
   const { logout, user: authUser } = useAuth()
   const { theme, setTheme } = useTheme()
+  const [snowEnabled, setSnowEnabled] = useSnowEffect()
 
   const initials = user.name
     .split(' ')
@@ -188,6 +192,21 @@ export function NavUser({
                   System
                 </button>
               </div>
+            </div>
+
+            {/* Seasonal Christmas Effects Toggle */}
+            <div className='flex items-center justify-between px-3.5 py-2.5 border-b border-border/50 bg-muted/10'>
+              <div className='flex items-center gap-2'>
+                <Snowflake className='h-3.5 w-3.5 text-sky-500 dark:text-sky-300' />
+                <span className='text-xs font-medium text-foreground'>
+                  Christmas Effects
+                </span>
+              </div>
+              <Switch
+                checked={snowEnabled}
+                onCheckedChange={setSnowEnabled}
+                aria-label='Toggle Christmas effects'
+              />
             </div>
 
             <DropdownMenuSeparator className='m-0' />
